@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>H5 活动一句话生成器 MVP</title>
+    <style>
+      body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; background: #f3f6fb; color: #111827; }
+      .container { max-width: 1200px; margin: 0 auto; padding: 24px 16px 40px; }
+      .panel { background: #fff; border-radius: 14px; padding: 18px; box-shadow: 0 8px 28px rgba(23, 37, 84, .08); }
+      textarea { width: 100%; min-height: 90px; border-radius: 10px; border: 1px solid #d1d5db; padding: 10px; font-size: 14px; box-sizing: border-box; }
+      button { border: none; background: #4f46e5; color: #fff; border-radius: 10px; padding: 10px 14px; font-weight: 600; cursor: pointer; margin-top: 10px; }
+      button:disabled { opacity: .6; cursor: not-allowed; }
+      .error { color: #b91c1c; margin-top: 10px; font-size: 14px; }
+
+      .tabs { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+      .tab-btn { background: #e5e7eb; color: #111827; margin-top: 0; }
+      .tab-btn.active { background: #4f46e5; color: #fff; }
+      .tab-panel { display: none; margin-top: 14px; }
+      .tab-panel.active { display: block; }
+
+      .grid { display: grid; gap: 16px; grid-template-columns: 1fr; }
+      @media (min-width: 960px) { .grid { grid-template-columns: 1fr 1fr; } }
+
+      .meta { white-space: pre-wrap; font-size: 13px; color: #374151; overflow: auto; max-height: 420px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px; }
+      .viz { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin-bottom: 12px; }
+      .viz-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; }
+      .viz-label { font-size: 12px; color: #64748b; margin-bottom: 4px; }
+      .viz-value { font-size: 14px; color: #0f172a; font-weight: 600; word-break: break-word; }
+
+      iframe { width: 100%; min-height: 620px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; }
+    </style>
+  </head>
+  <body>
+    <main class="container">
+      <section class="panel">
+        <h1>一句话智能生成 H5 活动（协议驱动版）</h1>
+        <p>流程：需求解析（RequirementSpec） → 技术设计（PageBlueprint） → 文案生成 + H5 预览。</p>
+        <textarea id="prompt" placeholder="例：为夏季新品饮料做一个校园快闪抽奖活动H5，风格年轻潮流"></textarea>
+        <div>
+          <button id="generateBtn">生成活动</button>
+        </div>
+        <div id="error" class="error"></div>
+      </section>
+
+      <section class="panel" style="margin-top: 16px;">
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="tab-requirement">需求协议</button>
+          <button class="tab-btn" data-tab="tab-blueprint">页面协议</button>
+          <button class="tab-btn" data-tab="tab-result">最终效果</button>
+        </div>
+
+        <div id="tab-requirement" class="tab-panel active">
+          <h2>RequirementSpec 可视化</h2>
+          <div id="requirementViz" class="viz"></div>
+          <h3>RequirementSpec JSON</h3>
+          <div id="requirementJson" class="meta">暂无结果</div>
+        </div>
+
+        <div id="tab-blueprint" class="tab-panel">
+          <h2>PageBlueprint 可视化</h2>
+          <div id="blueprintViz" class="viz"></div>
+          <h3>PageBlueprint JSON</h3>
+          <div id="blueprintJson" class="meta">暂无结果</div>
+        </div>
+
+        <div id="tab-result" class="tab-panel">
+          <div class="grid">
+            <article>
+              <h2>最终生成结果</h2>
+              <div id="meta" class="meta">暂无结果</div>
+            </article>
+            <article>
+              <h2>H5 预览</h2>
+              <iframe id="previewFrame" title="preview"></iframe>
+            </article>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const promptInput = document.getElementById('prompt');
+      const generateBtn = document.getElementById('generateBtn');
+      const metaEl = document.getElementById('meta');
+      const requirementJsonEl = document.getElementById('requirementJson');
+      const blueprintJsonEl = document.getElementById('blueprintJson');
+      const requirementVizEl = document.getElementById('requirementViz');
+      const blueprintVizEl = document.getElementById('blueprintViz');
+      const frame = document.getElementById('previewFrame');
+      const errorEl = document.getElementById('error');
+      const tabButtons = [...document.querySelectorAll('.tab-btn')];
+      const tabPanels = [...document.querySelectorAll('.tab-panel')];
+
+      function setActiveTab(tabId) {
+        tabButtons.forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tabId));
+        tabPanels.forEach((panel) => panel.classList.toggle('active', panel.id === tabId));
+      }
+
+      tabButtons.forEach((btn) => {
+        btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
+      });
+
+      function renderViz(container, items) {
+        container.innerHTML = '';
+        items.forEach(({ label, value }) => {
+          const card = document.createElement('div');
+          card.className = 'viz-card';
+          card.innerHTML = `
+            <div class="viz-label">${label}</div>
+            <div class="viz-value">${value}</div>
+          `;
+          container.appendChild(card);
+        });
+      }
+
+      function renderRequirementViz(requirementSpec) {
+        renderViz(requirementVizEl, [
+          { label: '目标（Goal）', value: requirementSpec.goal || '-' },
+          { label: '活动类型', value: requirementSpec.campaign_type || '-' },
+          { label: '核心价值', value: requirementSpec.core_offer?.value_prop || '-' },
+          { label: '奖励', value: requirementSpec.core_offer?.reward || '-' },
+          { label: 'CTA', value: requirementSpec.output_requirements?.cta_text || '-' },
+          { label: '风格关键词', value: (requirementSpec.output_requirements?.style_keywords || []).join(' / ') || '-' },
+          { label: '用户输入', value: (requirementSpec.inputs_required || []).join(' / ') || '-' },
+          { label: '不确定项', value: String((requirementSpec.uncertainties || []).length) }
+        ]);
+      }
+
+      function renderBlueprintViz(pageBlueprint) {
+        renderViz(blueprintVizEl, [
+          { label: '页面ID', value: pageBlueprint.page_id || '-' },
+          { label: '标题', value: pageBlueprint.meta?.title || '-' },
+          { label: '主题', value: pageBlueprint.meta?.theme || '-' },
+          { label: 'Section 数量', value: String((pageBlueprint.sections || []).length) },
+          { label: '首屏组件', value: pageBlueprint.sections?.[0]?.type || '-' },
+          { label: '主动作', value: pageBlueprint.actions?.primary_cta?.type || '-' },
+          { label: '事件数', value: String((pageBlueprint.analytics?.events || []).length) },
+          { label: '异常兜底', value: pageBlueprint.fallback?.when_api_error || '-' }
+        ]);
+      }
+
+      async function generate() {
+        const prompt = promptInput.value.trim();
+        errorEl.textContent = '';
+        if (!prompt) {
+          errorEl.textContent = '请输入活动创意句子';
+          return;
+        }
+
+        generateBtn.disabled = true;
+        generateBtn.textContent = '生成中...';
+
+        try {
+          const res = await fetch('/api/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ prompt })
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data.error || '生成失败');
+          }
+
+          metaEl.textContent = JSON.stringify({
+            id: data.id,
+            title: data.title,
+            theme: data.theme,
+            cta: data.cta,
+            sections: data.sections,
+            previewUrl: data.previewUrl
+          }, null, 2);
+
+          requirementJsonEl.textContent = JSON.stringify(data.requirementSpec, null, 2);
+          blueprintJsonEl.textContent = JSON.stringify(data.pageBlueprint, null, 2);
+
+          renderRequirementViz(data.requirementSpec || {});
+          renderBlueprintViz(data.pageBlueprint || {});
+
+          frame.src = data.previewUrl;
+          setActiveTab('tab-requirement');
+        } catch (err) {
+          errorEl.textContent = err.message;
+        } finally {
+          generateBtn.disabled = false;
+          generateBtn.textContent = '生成活动';
+        }
+      }
+
+      generateBtn.addEventListener('click', generate);
+    </script>
+  </body>
+</html>
