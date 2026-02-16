@@ -1,0 +1,11 @@
+{
+  "name": "lunia-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@9.12.0",
+  "scripts": {
+    "dev": "pnpm --filter h5-activity-mvp dev",
+    "start": "pnpm --filter h5-activity-mvp start",
+    "lint": "pnpm -r lint"
+  }
+}

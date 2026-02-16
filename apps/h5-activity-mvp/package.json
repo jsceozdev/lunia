@@ -1,0 +1,17 @@
+{
+  "name": "h5-activity-mvp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "lint": "node --check src/server.js && node --check src/minimax.js && node --check src/storage.js",
+    "demo:minimax": "node scripts/minimax-openai-demo.mjs"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.7.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  }
+}
